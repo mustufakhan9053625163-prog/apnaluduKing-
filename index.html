@@ -1,0 +1,106 @@
+
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Apna Ludo King</title>
+<style>
+body{
+ margin:0;
+ background:#10131c;
+ color:white;
+ font-family:Arial;
+ padding:20px;
+}
+main{
+ max-width:420px;
+ margin:50px auto;
+ background:#1d2331;
+ padding:25px;
+ border-radius:16px;
+ text-align:center;
+}
+h1{color:#ffd54a}
+input,button{
+ width:100%;
+ box-sizing:border-box;
+ padding:14px;
+ margin:10px 0;
+ border:0;
+ border-radius:8px;
+ font-size:16px;
+}
+button{
+ background:#ffd54a;
+ color:#171717;
+ font-weight:bold;
+}
+#status{color:#b8e3ff}
+</style>
+</head>
+<body>
+<main>
+<h1>👑 APNA LUDO KING</h1>
+<p>Create your account or Login</p>
+
+<input id="email" type="email" placeholder="Email Address">
+<input id="password" type="password" placeholder="Password">
+
+<button onclick="signup()">Create Account</button>
+<button onclick="login()">Login</button>
+<button onclick="logout()">Logout</button>
+
+<p id="status">Firebase connecting...</p>
+</main>
+
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+
+<script>
+const firebaseConfig = {
+ apiKey: "AIzaSyDixfP7chRf6lm71v_29vi45kgthKU377g",
+ authDomain: "apna-ludo-king.firebaseapp.com",
+ projectId: "apna-ludo-king",
+ storageBucket: "apna-ludo-king.firebasestorage.app",
+ messagingSenderId: "9291015352",
+ appId: "1:9291015352:web:10f06e7361841173fbc04d",
+ measurementId: "G-J1PV065B6L"
+};
+
+firebase.initializeApp(firebaseConfig);
+const auth = firebase.auth();
+
+function signup(){
+ const email=document.getElementById("email").value;
+ const password=document.getElementById("password").value;
+
+ auth.createUserWithEmailAndPassword(email,password)
+ .then(()=>status("Account created successfully!"))
+ .catch(e=>status(e.message));
+}
+
+function login(){
+ const email=document.getElementById("email").value;
+ const password=document.getElementById("password").value;
+
+ auth.signInWithEmailAndPassword(email,password)
+ .then(()=>status("Login successful!"))
+ .catch(e=>status(e.message));
+}
+
+function logout(){
+ auth.signOut()
+ .then(()=>status("Logged out"));
+}
+
+function status(message){
+ document.getElementById("status").innerText=message;
+}
+
+auth.onAuthStateChanged(user=>{
+ if(user) status("Welcome "+user.email);
+});
+</script>
+</body>
+</html>
