@@ -3,104 +3,300 @@
 <html lang="hi">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Apna Ludo King</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>APNA LUDO KING</title>
 <style>
-body{
- margin:0;
- background:#10131c;
- color:white;
- font-family:Arial;
- padding:20px;
-}
-main{
- max-width:420px;
- margin:50px auto;
- background:#1d2331;
- padding:25px;
- border-radius:16px;
- text-align:center;
-}
-h1{color:#ffd54a}
-input,button{
- width:100%;
- box-sizing:border-box;
- padding:14px;
- margin:10px 0;
- border:0;
- border-radius:8px;
- font-size:16px;
-}
-button{
- background:#ffd54a;
- color:#171717;
- font-weight:bold;
-}
-#status{color:#b8e3ff}
+*{box-sizing:border-box}
+body{margin:0;background:#10131c;color:white;font-family:Arial;padding:16px}
+main{max-width:480px;margin:20px auto;background:#1d2331;padding:20px;border-radius:18px}
+h1{text-align:center;color:#ffd54a}
+input,button{width:100%;padding:14px;margin:7px 0;border:0;border-radius:9px;font-size:16px}
+button{background:#ffd54a;color:#171717;font-weight:bold}
+button:disabled{opacity:.4}
+.panel{background:#293247;padding:14px;border-radius:12px;margin:12px 0}
+#status{color:#9de1ff;overflow-wrap:anywhere}
+.players{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.player{padding:15px;border-radius:10px;text-align:center;background:#303c50}
+.red{border-bottom:5px solid #ff5252}
+.blue{border-bottom:5px solid #448aff}
+.green{border-bottom:5px solid #69d66d}
+.yellow{border-bottom:5px solid #ffd54a}
+#dice{font-size:55px;text-align:center;padding:12px}
+.hidden{display:none}
+small{color:#bbb}
 </style>
 </head>
 <body>
 <main>
 <h1>👑 APNA LUDO KING</h1>
-<p>Create your account or Login</p>
 
-<input id="email" type="email" placeholder="Email Address">
+<section id="auth">
+<div class="panel">
+<h3>Login / Create Account</h3>
+<input id="email" type="email" placeholder="Email address">
 <input id="password" type="password" placeholder="Password">
-
 <button onclick="signup()">Create Account</button>
 <button onclick="login()">Login</button>
+</div>
+</section>
+
+<section id="lobby" class="hidden">
+<div class="panel">
+<p id="welcome"></p>
+<h3>Create New Room</h3>
+<button onclick="createRoom()">CREATE ROOM</button>
+</div>
+<div class="panel">
+<h3>Join Room</h3>
+<input id="roomCode" placeholder="Enter room code">
+<button onclick="joinRoom()">JOIN ROOM</button>
+</div>
 <button onclick="logout()">Logout</button>
+</section>
+
+<section id="game" class="hidden">
+<div class="panel">
+<h3>Room: <span id="code"></span></h3>
+<button onclick="copyCode()">COPY ROOM CODE</button>
+<p id="turn"></p>
+<p id="players"></p>
+</div>
+<div class="players" id="board"></div>
+<div class="panel">
+<div id="dice">🎲</div>
+<button id="roll" onclick="rollDice()">ROLL DICE</button>
+<button id="move" onclick="moveToken()" disabled>MOVE TOKEN</button>
+<p id="gameInfo">Room में खिलाड़ियों का इंतजार है।</p>
+</div>
+<button onclick="leaveRoom()">BACK TO LOBBY</button>
+</section>
 
 <p id="status">Firebase connecting...</p>
+<small>Online multiplayer demo. इसमें हर खिलाड़ी का एक token है; पूरा चार-गोटी वाला Ludo अभी शामिल नहीं है।</small>
 </main>
 
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 
 <script>
 const firebaseConfig = {
- apiKey: "AIzaSyDixfP7chRf6lm71v_29vi45kgthKU377g",
- authDomain: "apna-ludo-king.firebaseapp.com",
- projectId: "apna-ludo-king",
- storageBucket: "apna-ludo-king.firebasestorage.app",
- messagingSenderId: "9291015352",
- appId: "1:9291015352:web:10f06e7361841173fbc04d",
- measurementId: "G-J1PV065B6L"
+ apiKey:"AIzaSyDixfP7chRf6lm71v_29vi45kgthKU377g",
+ authDomain:"apna-ludo-king.firebaseapp.com",
+ projectId:"apna-ludo-king",
+ storageBucket:"apna-ludo-king.firebasestorage.app",
+ messagingSenderId:"9291015352"
 };
 
 firebase.initializeApp(firebaseConfig);
-const auth = firebase.auth();
+const auth=firebase.auth();
+const db=firebase.firestore();
+
+let user=null;
+let roomId=null;
+let roomData=null;
+let unsubscribe=null;
+let pendingDice=null;
+
+const colors=["red","blue","green","yellow"];
+const symbols=["🔴","🔵","🟢","🟡"];
+
+function msg(t){
+ document.getElementById("status").innerText=t;
+}
+
+function show(id){
+ ["auth","lobby","game"].forEach(x=>
+ document.getElementById(x).classList.add("hidden"));
+ document.getElementById(id).classList.remove("hidden");
+}
 
 function signup(){
- const email=document.getElementById("email").value;
- const password=document.getElementById("password").value;
-
- auth.createUserWithEmailAndPassword(email,password)
- .then(()=>status("Account created successfully!"))
- .catch(e=>status(e.message));
+ const e=document.getElementById("email").value.trim();
+ const p=document.getElementById("password").value;
+ auth.createUserWithEmailAndPassword(e,p)
+ .then(()=>msg("Account created!"))
+ .catch(x=>msg(x.message));
 }
 
 function login(){
- const email=document.getElementById("email").value;
- const password=document.getElementById("password").value;
-
- auth.signInWithEmailAndPassword(email,password)
- .then(()=>status("Login successful!"))
- .catch(e=>status(e.message));
+ const e=document.getElementById("email").value.trim();
+ const p=document.getElementById("password").value;
+ auth.signInWithEmailAndPassword(e,p)
+ .catch(x=>msg(x.message));
 }
 
 function logout(){
- auth.signOut()
- .then(()=>status("Logged out"));
+ auth.signOut();
 }
 
-function status(message){
- document.getElementById("status").innerText=message;
-}
-
-auth.onAuthStateChanged(user=>{
- if(user) status("Welcome "+user.email);
+auth.onAuthStateChanged(u=>{
+ user=u;
+ if(u){
+  show("lobby");
+  document.getElementById("welcome").innerText="Welcome "+u.email;
+  msg("Login successful");
+ }else{
+  show("auth");
+  msg("Please login");
+ }
 });
+
+async function createRoom(){
+ try{
+  const id=Math.random().toString(36).substring(2,8).toUpperCase();
+  const player={
+   uid:user.uid,
+   name:user.email,
+   step:0
+  };
+  await db.collection("rooms").doc(id).set({
+   owner:user.uid,
+   players:[player],
+   turnIndex:0,
+   dice:null,
+   winner:null,
+   createdAt:firebase.firestore.FieldValue.serverTimestamp()
+  });
+  openRoom(id);
+ }catch(e){msg(e.message)}
+}
+
+async function joinRoom(){
+ try{
+  const id=document.getElementById("roomCode").value.trim().toUpperCase();
+  if(!id) return msg("Room code डालो");
+
+  const ref=db.collection("rooms").doc(id);
+  await db.runTransaction(async tx=>{
+   const snap=await tx.get(ref);
+   if(!snap.exists) throw Error("Room नहीं मिला");
+   const data=snap.data();
+   if(data.players.some(p=>p.uid===user.uid)) return;
+   if(data.players.length>=4) throw Error("Room भर चुका है");
+   if(data.winner) throw Error("Game खत्म हो चुका है");
+
+   data.players.push({
+    uid:user.uid,
+    name:user.email,
+    step:0
+   });
+   tx.update(ref,{players:data.players});
+  });
+  openRoom(id);
+ }catch(e){msg(e.message)}
+}
+
+function openRoom(id){
+ roomId=id;
+ show("game");
+ document.getElementById("code").innerText=id;
+ if(unsubscribe) unsubscribe();
+
+ unsubscribe=db.collection("rooms").doc(id)
+ .onSnapshot(snap=>{
+  if(!snap.exists){
+   msg("Room नहीं मिला");
+   return;
+  }
+  roomData=snap.data();
+  renderGame();
+ },e=>msg(e.message));
+}
+
+function renderGame(){
+ const players=roomData.players||[];
+ const current=players[roomData.turnIndex];
+ document.getElementById("players").innerText=
+ "Players: "+players.length+"/4";
+
+ document.getElementById("board").innerHTML=players.map((p,i)=>
+ `<div class="player ${colors[i]}">
+ ${symbols[i]}<br>${p.name}<br>
+ Token: ${p.step}/52
+ </div>`).join("");
+
+ document.getElementById("turn").innerText=
+ current ? "Turn: "+current.name : "Waiting";
+
+ document.getElementById("dice").innerText=
+ roomData.dice ? "🎲 "+roomData.dice : "🎲";
+
+ const myTurn=current && current.uid===user.uid;
+ document.getElementById("roll").disabled=
+ !myTurn || roomData.dice!==null || !!roomData.winner ||
+ players.length<2;
+
+ document.getElementById("move").disabled=
+ !myTurn || roomData.dice===null || !!roomData.winner;
+
+ if(roomData.winner){
+  document.getElementById("gameInfo").innerText=
+  "🏆 Winner: "+roomData.winner;
+ }else{
+  document.getElementById("gameInfo").innerText=
+  players.length<2 ? "दूसरे खिलाड़ी का इंतजार करें" :
+  myTurn ? "आपकी बारी है!" : "दूसरे खिलाड़ी की बारी";
+ }
+}
+
+async function rollDice(){
+ try{
+  const ref=db.collection("rooms").doc(roomId);
+  await db.runTransaction(async tx=>{
+   const s=await tx.get(ref);
+   const d=s.data();
+   const p=d.players[d.turnIndex];
+   if(p.uid!==user.uid || d.dice!==null || d.winner)
+    throw Error("अभी आपकी बारी नहीं है");
+   if(d.players.length<2) throw Error("कम से कम 2 खिलाड़ी चाहिए");
+   tx.update(ref,{dice:Math.floor(Math.random()*6)+1});
+  });
+ }catch(e){msg(e.message)}
+}
+
+async function moveToken(){
+ try{
+  const ref=db.collection("rooms").doc(roomId);
+  await db.runTransaction(async tx=>{
+   const s=await tx.get(ref);
+   const d=s.data();
+   const players=[...d.players];
+   const i=d.turnIndex;
+   if(players[i].uid!==user.uid || d.dice===null)
+    throw Error("अभी आपकी बारी नहीं है");
+
+   players[i]={...players[i]};
+   players[i].step=Math.min(52,players[i].step+d.dice);
+
+   if(players[i].step>=52){
+    tx.update(ref,{players:players,dice:null,winner:players[i].name});
+   }else{
+    tx.update(ref,{
+     players:players,
+     dice:null,
+     turnIndex:(i+1)%players.length
+    });
+   }
+  });
+ }catch(e){msg(e.message)}
+}
+
+async function leaveRoom(){
+ if(unsubscribe) unsubscribe();
+ unsubscribe=null;
+ roomId=null;
+ roomData=null;
+ pendingDice=null;
+ show("lobby");
+}
+
+function copyCode(){
+ if(roomId && navigator.clipboard){
+  navigator.clipboard.writeText(roomId)
+  .then(()=>msg("Room code copied"));
+ }
+}
 </script>
 </body>
 </html>
